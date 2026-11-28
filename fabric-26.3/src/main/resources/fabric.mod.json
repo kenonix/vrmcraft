@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "vrmcraft",
+  "version": "${version}",
+  "name": "VRMCraft",
+  "description": "Replace Minecraft player models with VRM 0.x / 1.0 avatars featuring humanoid retargeting, SpringBone physics, facial expressions, and multiplayer synchronization.",
+  "authors": [
+    "VRMCraft"
+  ],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.vrmcraft.VrmCraftMod"
+    ],
+    "client": [
+      "com.vrmcraft.client.VrmCraftClientMod"
+    ]
+  },
+  "mixins": [
+    "vrmcraft.mixins.json",
+    {
+      "config": "vrmcraft.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

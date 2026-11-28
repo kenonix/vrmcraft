@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "com.vrmcraft.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "PlayerRenderStateMixin",
+    "PlayerRendererMixin",
+    "LivingEntityRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,32 @@
+# Gradle & build outputs
+.gradle/
+build/
+bin/
+out/
+run/
+logs/
+*.log
+
+# Compiled mod JARs (distributed via GitHub Releases; keep Gradle wrapper JARs)
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# User VRM avatar files
+vrm_models/
+*.vrm
+*.glb
+
+# IDE & editor files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+
+# OS files
+.DS_Store
+Thumbs.db
