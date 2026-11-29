@@ -87,8 +87,14 @@ object VrmPoseSolver {
 		val exactCrouchLegDrop = instance.thighLength * (1.0f - cos(crouchThighPitch)) +
 			instance.shinLength * (1.0f - cos(crouchShinNet))
 
-		val crouchPitch = crouchAmt * 0.56f * locomotionSuppress
-		var hipsDrop = crouchAmt * -exactCrouchLegDrop * locomotionSuppress
+		// TaCZ tactical kneeling shooting stance (one knee on ground when stationary, smooth crouch-walk when moving)
+		val gunCrouchAmt = if (state.holdingGun) crouchAmt * locomotionSuppress * (1.0f - airAmt) else 0f
+		val kneelStaticAmt = gunCrouchAmt * (1.0f - clamp(effectiveWalk * 2.2f, 0f, 1f))
+		val kneelBackThighPitch = -0.18f
+		val exactKneelDrop = instance.shinLength + instance.thighLength * (1.0f - cos(kneelBackThighPitch)) - 0.05f
+
+		val crouchPitch = lerp(crouchAmt * 0.56f * locomotionSuppress, 0.16f, kneelStaticAmt)
+		var hipsDrop = lerp(crouchAmt * -exactCrouchLegDrop * locomotionSuppress, -exactKneelDrop, kneelStaticAmt)
 		if (state.isPassenger) {
 			hipsDrop = -0.14f + state.sitOffsetY
 		}
@@ -268,6 +274,41 @@ object VrmPoseSolver {
 			var groundKneeR = lerp(walkKneeR, runKneeR, sprintAmt)
 			var groundAnkleL = lerp(walkAnkleL, runAnkleL, sprintAmt)
 			var groundAnkleR = lerp(walkAnkleR, runAnkleR, sprintAmt)
+
+			// Tactical one-knee-down kneeling stance when stationary while crouched with a TaCZ gun
+			if (kneelStaticAmt > 0.005f) {
+				val frontThigh = 1.50f
+				val frontKnee = -1.52f
+				val frontAnkle = 0.05f
+				val backThigh = kneelBackThighPitch
+				val backKnee = -1.38f
+				val backAnkle = 0.85f
+				val kneeOutSign = if (isVrm1) 1f else -1f
+
+				if (state.mainHandRight) {
+					// Right-handed shooter: left foot forward, right knee resting on ground
+					groundLegL = lerp(groundLegL, frontThigh, kneelStaticAmt)
+					groundKneeL = lerp(groundKneeL, frontKnee, kneelStaticAmt)
+					groundAnkleL = lerp(groundAnkleL, frontAnkle, kneelStaticAmt)
+					leftLegRoll = lerp(leftLegRoll, kneeOutSign * 0.14f, kneelStaticAmt)
+
+					groundLegR = lerp(groundLegR, backThigh, kneelStaticAmt)
+					groundKneeR = lerp(groundKneeR, backKnee, kneelStaticAmt)
+					groundAnkleR = lerp(groundAnkleR, backAnkle, kneelStaticAmt)
+					rightLegRoll = lerp(rightLegRoll, -kneeOutSign * 0.08f, kneelStaticAmt)
+				} else {
+					// Left-handed shooter: right foot forward, left knee resting on ground
+					groundLegR = lerp(groundLegR, frontThigh, kneelStaticAmt)
+					groundKneeR = lerp(groundKneeR, frontKnee, kneelStaticAmt)
+					groundAnkleR = lerp(groundAnkleR, frontAnkle, kneelStaticAmt)
+					rightLegRoll = lerp(rightLegRoll, -kneeOutSign * 0.14f, kneelStaticAmt)
+
+					groundLegL = lerp(groundLegL, backThigh, kneelStaticAmt)
+					groundKneeL = lerp(groundKneeL, backKnee, kneelStaticAmt)
+					groundAnkleL = lerp(groundAnkleL, backAnkle, kneelStaticAmt)
+					leftLegRoll = lerp(leftLegRoll, kneeOutSign * 0.08f, kneelStaticAmt)
+				}
+			}
 
 			if (airAmt > 0.01f) {
 				val jumpLegL: Float

@@ -788,4 +788,41 @@ class VrmAnimationAndPhysicsTest {
 		assertEquals(0f, inst.localRotations[bangsRootIdx].angle(), 1e-4f);
 		assertTrue(inst.springState.chainJoints.get(1).get(0).currentTail.z > 0.08f);
 	}
+
+	@Test
+	void taczCrouchDropsToOneKneeWhenStationaryAndWalksWhenMoving() {
+		VrmModelData model = createTestSkeleton(VrmVersion.VRM_0_X);
+		VrmSkeletonInstance inst = new VrmSkeletonInstance(model);
+
+		// Right-handed shooter crouched & stationary with TaCZ gun -> left leg raised forward into kneeling stance
+		VrmPoseState kneelPose = new VrmPoseState();
+		kneelPose.holdingGun = true;
+		kneelPose.rightArmPose = VrmPoseState.ArmPose.GUN_HOLD;
+		kneelPose.isCrouching = true;
+		kneelPose.walkSpeed = 0.0f;
+		kneelPose.deltaSeconds = 1f / 30f;
+		for (int i = 0; i < 20; i++) {
+			VrmPoseSolver.solve(inst, kneelPose, false);
+		}
+		Vector3f hipsKneel = inst.worldMatrices[0].getTranslation(new Vector3f());
+		Vector3f leftKneeKneel = inst.worldMatrices[9].getTranslation(new Vector3f());
+		// Left knee should be forward (-Z in VRM 0.x) and nearly at hip height in kneeling stance
+		assertTrue(leftKneeKneel.z < hipsKneel.z - 0.30f,
+				"Kneeling front (left) knee should extend forward (-Z), kneeZ=" + leftKneeKneel.z + ", hipsZ=" + hipsKneel.z);
+		assertTrue(hipsKneel.y < 0.62f && hipsKneel.y > 0.42f,
+				"Kneeling hips should drop cleanly to one-knee height (~0.52m), got " + hipsKneel.y);
+
+		// Moving while crouched with TaCZ gun -> transitions smoothly into crouch-walk
+		kneelPose.walkSpeed = 0.7f;
+		kneelPose.walkPosition = 0.5f;
+		for (int i = 0; i < 20; i++) {
+			VrmPoseSolver.solve(inst, kneelPose, false);
+		}
+		Vector3f walkKneeA = inst.worldMatrices[9].getTranslation(new Vector3f());
+		kneelPose.walkPosition += 3.0f;
+		VrmPoseSolver.solve(inst, kneelPose, false);
+		Vector3f walkKneeB = inst.worldMatrices[9].getTranslation(new Vector3f());
+		assertTrue(walkKneeA.distance(walkKneeB) > 0.05f,
+				"Crouch-walking with TaCZ gun should stride legs smoothly, dist=" + walkKneeA.distance(walkKneeB));
+	}
 }
