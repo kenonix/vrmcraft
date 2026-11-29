@@ -225,7 +225,16 @@ public class VrmManagerScreen extends Screen {
 		this.addRenderableWidget(Button.builder(
 				Component.translatable("gui.vrmcraft.expressions", cfg.activeExpression),
 				btn -> this.minecraft.gui.setScreen(new VrmExpressionScreen(this))
-		).bounds(rightX, ry, rightW, btnH).build());
+		).bounds(rightX, ry, colW, btnH).build());
+
+		this.addRenderableWidget(Button.builder(
+				toggleLabel("gui.vrmcraft.mc_lighting", cfg.useMinecraftLighting),
+				btn -> {
+					cfg.useMinecraftLighting = !cfg.useMinecraftLighting;
+					cfg.save();
+					btn.setMessage(toggleLabel("gui.vrmcraft.mc_lighting", cfg.useMinecraftLighting));
+				}
+		).bounds(rightX + colW + colGap, ry, colW, btnH).build());
 
 		int bottomY = this.height - 25;
 		int bW = 80;

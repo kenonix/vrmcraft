@@ -120,8 +120,8 @@ public class VrmManagerScreen extends Screen {
 		}).bounds(margin, footerBase + 39, leftW, 18).build());
 
 		int ry = this.previewTop;
-		int btnH = 16;
-		int rowGap = 17;
+		int btnH = 15;
+		int rowGap = 16;
 		int colGap = 4;
 		int colW = (rightW - colGap) / 2;
 
@@ -237,6 +237,16 @@ public class VrmManagerScreen extends Screen {
 					btn.setMessage(toggleLabel("gui.vrmcraft.preview_elytra", cfg.previewElytra));
 				}
 		).bounds(rightX + colW + colGap, ry, colW, btnH).build());
+		ry += rowGap;
+
+		this.addRenderableWidget(Button.builder(
+				toggleLabel("gui.vrmcraft.mc_lighting", cfg.useMinecraftLighting),
+				btn -> {
+					cfg.useMinecraftLighting = !cfg.useMinecraftLighting;
+					cfg.save();
+					btn.setMessage(toggleLabel("gui.vrmcraft.mc_lighting", cfg.useMinecraftLighting));
+				}
+		).bounds(rightX, ry, rightW, btnH).build());
 
 		int bottomY = this.height - 25;
 		int bW = 70;

@@ -259,7 +259,8 @@ public final class VrmRenderer {
 				int g = clampByte(mat.g * 255f);
 				int b = clampByte(mat.b * 255f);
 				int a = clampByte(mat.a * 255f);
-				int light = mat.unlit ? blendUnlitLight(packedLight) : packedLight;
+				boolean mcLighting = VrmClientConfig.get().useMinecraftLighting;
+				int light = mcLighting ? packedLight : (mat.unlit ? blendUnlitLight(packedLight) : packedLight);
 
 				float[] posSnap = buf.positions.clone();
 				float[] normSnap = buf.normals.clone();
@@ -355,8 +356,10 @@ public final class VrmRenderer {
 					int g = clampByte(mat.g * 255f);
 					int b = clampByte(mat.b * 255f);
 					int a = clampByte(mat.a * alphaMult * 255f);
-					int light = mat.unlit ? blendUnlitLight(packedLight) : packedLight;
-					boolean softenToon = mat.unlit;
+					boolean mcLighting = VrmClientConfig.get().useMinecraftLighting;
+					int light = mcLighting ? packedLight : (mat.unlit ? blendUnlitLight(packedLight) : packedLight);
+					boolean softenToon = !mcLighting && mat.unlit;
+					boolean[] activeHeadMask = mcLighting ? null : headMask;
 
 					float[] posSnap = buf.positions.clone();
 					float[] normSnap = buf.normals.clone();
@@ -368,10 +371,10 @@ public final class VrmRenderer {
 							int i0 = indices[i];
 							int i1 = indices[i + 1];
 							int i2 = indices[i + 2];
-							emitVertex(vc, poseMat, normMat, posSnap, normSnap, prim, headMask, softenToon, isGuiPreview, i0, r, g, b, a, overlay, light);
-							emitVertex(vc, poseMat, normMat, posSnap, normSnap, prim, headMask, softenToon, isGuiPreview, i1, r, g, b, a, overlay, light);
-							emitVertex(vc, poseMat, normMat, posSnap, normSnap, prim, headMask, softenToon, isGuiPreview, i2, r, g, b, a, overlay, light);
-							emitVertex(vc, poseMat, normMat, posSnap, normSnap, prim, headMask, softenToon, isGuiPreview, i2, r, g, b, a, overlay, light);
+							emitVertex(vc, poseMat, normMat, posSnap, normSnap, prim, activeHeadMask, softenToon, isGuiPreview, i0, r, g, b, a, overlay, light);
+							emitVertex(vc, poseMat, normMat, posSnap, normSnap, prim, activeHeadMask, softenToon, isGuiPreview, i1, r, g, b, a, overlay, light);
+							emitVertex(vc, poseMat, normMat, posSnap, normSnap, prim, activeHeadMask, softenToon, isGuiPreview, i2, r, g, b, a, overlay, light);
+							emitVertex(vc, poseMat, normMat, posSnap, normSnap, prim, activeHeadMask, softenToon, isGuiPreview, i2, r, g, b, a, overlay, light);
 						}
 					});
 				}

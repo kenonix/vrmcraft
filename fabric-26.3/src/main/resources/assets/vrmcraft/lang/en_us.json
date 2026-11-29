@@ -17,6 +17,7 @@
   "gui.vrmcraft.auto_blink": "Blink: %s",
   "gui.vrmcraft.first_person_arm": "1P Arm: %s",
   "gui.vrmcraft.hide_armor": "No Armor: %s",
+  "gui.vrmcraft.mc_lighting": "MC Light: %s",
   "gui.vrmcraft.sync_mp": "MP Sync: %s",
   "gui.vrmcraft.scale": "Scale: %s",
   "gui.vrmcraft.offset_y": "Y: %s",

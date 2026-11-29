@@ -72,6 +72,7 @@ public final class VrmClientConfig {
 	public float fpArmRotY = 32.96f;
 	public float fpArmRotZ = -21.11f;
 	public boolean hideVanillaArmor = true;
+	public boolean useMinecraftLighting = true;
 	public boolean previewElytra = false;
 	public boolean syncMultiplayer = true;
 	public String activeExpression = "neutral";

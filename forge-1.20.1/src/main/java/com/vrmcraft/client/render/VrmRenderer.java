@@ -638,7 +638,8 @@ public final class VrmRenderer {
 				int g = clampByte(mat.g * 255f);
 				int b = clampByte(mat.b * 255f);
 				int a = clampByte(mat.a * 255f);
-				int light = mat.unlit ? blendUnlitLight(packedLight) : packedLight;
+				boolean mcLighting = VrmClientConfig.get().useMinecraftLighting;
+				int light = mcLighting ? packedLight : (mat.unlit ? blendUnlitLight(packedLight) : packedLight);
 
 				int[] indices = prim.indices;
 				for (int i = 0; i + 2 < indices.length; i += 3) {
@@ -732,17 +733,20 @@ public final class VrmRenderer {
 					int g = clampByte(mat.g * 255f);
 					int b = clampByte(mat.b * 255f);
 					int a = clampByte(mat.a * alphaMult * 255f);
-					int light = mat.unlit ? blendUnlitLight(packedLight) : packedLight;
+					boolean mcLighting = VrmClientConfig.get().useMinecraftLighting;
+					int light = mcLighting ? packedLight : (mat.unlit ? blendUnlitLight(packedLight) : packedLight);
+					boolean softenToon = !mcLighting && mat.unlit;
+					boolean[] activeHeadMask = mcLighting ? null : headMask;
 
 					int[] indices = prim.indices;
 					for (int i = 0; i + 2 < indices.length; i += 3) {
 						int i0 = indices[i];
 						int i1 = indices[i + 1];
 						int i2 = indices[i + 2];
-						emitVertex(vc, poseMat, normMat, buf, prim, headMask, mat.unlit, isGuiPreview, i0, r, g, b, a, overlay, light);
-						emitVertex(vc, poseMat, normMat, buf, prim, headMask, mat.unlit, isGuiPreview, i1, r, g, b, a, overlay, light);
-						emitVertex(vc, poseMat, normMat, buf, prim, headMask, mat.unlit, isGuiPreview, i2, r, g, b, a, overlay, light);
-						emitVertex(vc, poseMat, normMat, buf, prim, headMask, mat.unlit, isGuiPreview, i2, r, g, b, a, overlay, light);
+						emitVertex(vc, poseMat, normMat, buf, prim, activeHeadMask, softenToon, isGuiPreview, i0, r, g, b, a, overlay, light);
+						emitVertex(vc, poseMat, normMat, buf, prim, activeHeadMask, softenToon, isGuiPreview, i1, r, g, b, a, overlay, light);
+						emitVertex(vc, poseMat, normMat, buf, prim, activeHeadMask, softenToon, isGuiPreview, i2, r, g, b, a, overlay, light);
+						emitVertex(vc, poseMat, normMat, buf, prim, activeHeadMask, softenToon, isGuiPreview, i2, r, g, b, a, overlay, light);
 					}
 				}
 			}

@@ -17,6 +17,7 @@
   "gui.vrmcraft.auto_blink": "눈깜빡: %s",
   "gui.vrmcraft.first_person_arm": "1인칭팔: %s",
   "gui.vrmcraft.hide_armor": "갑옷숨김: %s",
+  "gui.vrmcraft.mc_lighting": "마크 조명: %s",
   "gui.vrmcraft.sync_mp": "멀티동기: %s",
   "gui.vrmcraft.scale": "크기 배율: %s",
   "gui.vrmcraft.offset_y": "높이 Y: %s",
