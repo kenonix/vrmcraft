@@ -9,6 +9,7 @@ import com.vrmcraft.animation.VrmPoseSolver;
 import com.vrmcraft.animation.VrmPoseState;
 import com.vrmcraft.animation.VrmSkeletonInstance;
 import com.vrmcraft.client.compat.ModAnimationBridge;
+import com.vrmcraft.client.compat.TaczCompatBridge;
 import com.vrmcraft.client.config.VrmClientConfig;
 import com.vrmcraft.network.VrmSyncState;
 import com.vrmcraft.vrm.HumanoidBone;
@@ -948,7 +949,12 @@ public final class VrmRenderer {
 		pose.worldZ = Mth.lerp(partialTick, player.zo, player.getZ());
 
 		Minecraft mc = Minecraft.getInstance();
-		pose.firstPersonHiddenHead = mc.getCameraEntity() == player && mc.options.getCameraType().isFirstPerson();
+		pose.firstPersonHiddenHead = mc.getCameraEntity() == player && mc.options.getCameraType().isFirstPerson() && mc.screen == null;
+		VrmClientConfig cfg = VrmClientConfig.get();
+		pose.lockFrontHair = cfg.lockFrontHair;
+		pose.hairBodyCollision = cfg.hairBodyCollision;
+		pose.sitOffsetY = cfg.sitOffsetY;
+		TaczCompatBridge.populateGunPose(player, pose);
 		return pose;
 	}
 

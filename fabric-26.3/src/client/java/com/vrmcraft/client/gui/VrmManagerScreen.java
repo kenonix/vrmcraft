@@ -228,9 +228,9 @@ public class VrmManagerScreen extends Screen {
 		).bounds(rightX, ry, rightW, btnH).build());
 
 		int bottomY = this.height - 25;
-		int bW = 92;
-		int bGap = 6;
-		int bStartX = (this.width - (bW * 3 + bGap * 2)) / 2;
+		int bW = 80;
+		int bGap = 5;
+		int bStartX = (this.width - (bW * 4 + bGap * 3)) / 2;
 		this.addRenderableWidget(Button.builder(Component.translatable("gui.vrmcraft.reset_transform"), btn -> {
 			cfg.scale = 1.0f;
 			cfg.elytraScale = 1.0f;
@@ -254,8 +254,12 @@ public class VrmManagerScreen extends Screen {
 				this.minecraft.gui.setScreen(new VrmFirstPersonScreen(this))
 		).bounds(bStartX + bW + bGap, bottomY, bW, 18).build());
 
+		this.addRenderableWidget(Button.builder(Component.translatable("gui.vrmcraft.item_grip_config"), btn ->
+				this.minecraft.gui.setScreen(new VrmItemOffsetScreen(this))
+		).bounds(bStartX + (bW + bGap) * 2, bottomY, bW, 18).build());
+
 		this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, btn -> this.onClose())
-				.bounds(bStartX + (bW + bGap) * 2, bottomY, bW, 18).build());
+				.bounds(bStartX + (bW + bGap) * 3, bottomY, bW, 18).build());
 	}
 
 	@Override

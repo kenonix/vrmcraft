@@ -63,6 +63,10 @@ public final class VrmPoseSolver {
 
 		float locomotionSuppress = clamp(1.0f - Math.max(swimAmt, flyAmt), 0f, 1f);
 		float effectiveWalk = walkAmt * locomotionSuppress * (1.0f - airAmt);
+		float waterSwimAmt = state.isInWater ? swimAmt : 0f;
+		float crawlAmt = state.isInWater ? 0f : swimAmt;
+		float crawlMove = clamp(walkAmt, 0f, 1f);
+		float crawlPhase = state.walkPosition * 0.95f;
 
 		float phase = state.walkPosition * 0.6662f;
 		float timeSec = state.ageInTicks / 20.0f;
@@ -96,7 +100,7 @@ public final class VrmPoseSolver {
 			hipsRoll = (float) Math.sin(phase) * lerp(0.03f, 0.035f, sprintAmt) * effectiveWalk;
 		}
 
-		// Archer side-stance when drawing a bow (+yaw turns body left so right bow-shoulder faces target)
+		// Archer / firearm shooter side-stance (+yaw turns body left so right shoulder aligns behind weapon)
 		float bowHipsYaw = 0f;
 		float bowTorsoYaw = 0f;
 		if (state.rightArmPose == VrmPoseState.ArmPose.BOW) {
@@ -109,6 +113,14 @@ public final class VrmPoseSolver {
 			float stanceBlend = 0.55f + 0.45f * rawPull;
 			bowHipsYaw = -0.32f * stanceBlend;
 			bowTorsoYaw = -0.30f * stanceBlend;
+		} else if (state.holdingGun && crawlAmt < 0.5f) {
+			float gunStance = lerp(0.12f, 0.24f, clamp(state.gunAimProgress, 0f, 1f)) * (1f - crawlAmt);
+			float sideSign = state.mainHandRight ? 1f : -1f;
+			bowHipsYaw = sideSign * gunStance * 0.45f;
+			bowTorsoYaw = sideSign * gunStance * 0.55f;
+		}
+		if (crawlAmt > 0.01f && crawlMove > 0.01f) {
+			hipsYaw += (float) Math.cos(crawlPhase) * 0.09f * crawlMove * crawlAmt;
 		}
 		hipsYaw += bowHipsYaw;
 
@@ -123,15 +135,15 @@ public final class VrmPoseSolver {
 			applyWorldDelta(instance, HumanoidBone.HIPS, hipsDelta);
 		}
 
-		// Spine & Chest: crouch/walk/run lean, breaststroke chest undulation, elytra arch, archer stance twist, attack torso follow-through
-		float breaststrokeChest = (-0.14f - 0.12f * sinS) * swimAmt;
+		// Spine & Chest: crouch/walk/run lean, breaststroke chest undulation, prone arch, elytra arch, stance twist
+		float breaststrokeChest = (-0.14f - 0.12f * sinS) * waterSwimAmt - 0.10f * crawlAmt;
 		float locoLean = effectiveWalk * lerp(0.05f, 0.26f, sprintAmt);
 		float forwardLean = crouchPitch + locoLean - flyAmt * 0.15f + breaststrokeChest;
 		if (state.isPassenger) {
 			forwardLean = 0.06f;
 		}
 		float attackTorsoTwist = 0f;
-		if (state.attackProgress > 0f && state.rightArmPose != VrmPoseState.ArmPose.BOW && state.leftArmPose != VrmPoseState.ArmPose.BOW) {
+		if (state.attackProgress > 0f && state.rightArmPose != VrmPoseState.ArmPose.BOW && state.leftArmPose != VrmPoseState.ArmPose.BOW && !state.holdingGun) {
 			float ap = clamp(state.attackProgress, 0f, 1f);
 			// Smooth wind-up slightly open, then follow through inward into strike
 			float twist = (float) Math.sin((ap - 0.22f) * Math.PI);
@@ -165,11 +177,11 @@ public final class VrmPoseSolver {
 			applyWorldDelta(instance, HumanoidBone.SPINE, spineDelta);
 		}
 
-		// Neck & Head: look forward when swimming/flying horizontally, counter-pitch lean, cancel archer body twist
+		// Neck & Head: look forward when swimming/crawling/flying horizontally, counter-pitch lean, cancel body twist
 		float clampedPitch = clamp(state.headPitchRad, -1.2f, 1.2f);
 		float clampedYaw = clamp(state.headYawRad, -1.35f, 1.35f);
 		float headWalkBob = (float) Math.cos(phase * 2.0f) * 0.022f * effectiveWalk;
-		float horizontalLookUp = swimAmt * (0.82f + 0.12f * Math.max(0f, sinS)) + flyAmt * 0.85f;
+		float horizontalLookUp = waterSwimAmt * (0.82f + 0.12f * Math.max(0f, sinS)) + crawlAmt * 0.92f + flyAmt * 0.85f;
 		float headPitchRot = -clampedPitch + forwardLean + headWalkBob + horizontalLookUp;
 		float headYawRot = -clampedYaw - totalUpperBodyYaw * 0.85f;
 
@@ -288,7 +300,7 @@ public final class VrmPoseSolver {
 				groundAnkleR = lerp(groundAnkleR, jumpAnkleR, airAmt);
 			}
 
-			// Breaststroke curved elliptical whip-kick (C-infinity smooth quadrature waves, no sharp kinks)
+			// Breaststroke curved elliptical whip-kick (only when actually swimming in water)
 			float frogCycle = swimPhase - 0.55f;
 			float cosF = (float) Math.cos(frogCycle);
 			float sinF = (float) Math.sin(frogCycle);
@@ -296,21 +308,41 @@ public final class VrmPoseSolver {
 			float frogKickKnee = -0.56f + 0.48f * cosF - 0.12f * sinF;
 			float frogKickAnkle = -0.25f - 0.25f * cosF + 0.15f * sinF;
 			// Positive around +Z moves downward leg toward +X, so VRM 0.x left leg (-X) needs negative roll
-			float frogSpread = (0.24f - 0.18f * cosF + 0.04f * sinF) * swimAmt;
 			float legOutSign = isVrm1 ? 1f : -1f;
-			leftLegRoll = legOutSign * frogSpread;
-			rightLegRoll = -legOutSign * frogSpread;
+			float frogSpread = (0.24f - 0.18f * cosF + 0.04f * sinF) * waterSwimAmt;
+
+			// Land prone / army-crawl legs: flat and still when stationary, alternating knee push when moving
+			float crawlPushL = Math.max(0f, (float) Math.sin(crawlPhase));
+			float crawlPushR = Math.max(0f, (float) Math.sin(crawlPhase + Math.PI));
+			float crawlLegL = -0.04f + crawlPushL * 0.42f * crawlMove;
+			float crawlLegR = -0.04f + crawlPushR * 0.42f * crawlMove;
+			float crawlKneeL = -0.06f - crawlPushL * 0.95f * crawlMove;
+			float crawlKneeR = -0.06f - crawlPushR * 0.95f * crawlMove;
+			float crawlAnkleL = -0.45f + crawlPushL * 0.25f * crawlMove;
+			float crawlAnkleR = -0.45f + crawlPushR * 0.25f * crawlMove;
+			float crawlSpreadL = (0.06f + crawlPushL * 0.34f * crawlMove) * crawlAmt;
+			float crawlSpreadR = (0.06f + crawlPushR * 0.34f * crawlMove) * crawlAmt;
+
+			leftLegRoll = lerp(leftLegRoll, legOutSign * (frogSpread + crawlSpreadL), swimAmt);
+			rightLegRoll = lerp(rightLegRoll, -legOutSign * (frogSpread + crawlSpreadR), swimAmt);
 
 			// Elytra glide leg trail
 			float flyLegL = -0.14f + (float) Math.sin(timeSec * 5.8f) * 0.03f;
 			float flyLegR = -0.14f - (float) Math.sin(timeSec * 5.8f) * 0.03f;
 
-			leftLegPitch = lerp(lerp(groundLegL, frogKickLegPitch, swimAmt), flyLegL, flyAmt);
-			rightLegPitch = lerp(lerp(groundLegR, frogKickLegPitch, swimAmt), flyLegR, flyAmt);
-			leftKneeBend = lerp(lerp(groundKneeL, frogKickKnee, swimAmt), -0.12f, flyAmt);
-			rightKneeBend = lerp(lerp(groundKneeR, frogKickKnee, swimAmt), -0.12f, flyAmt);
-			leftAnklePitch = lerp(lerp(groundAnkleL, frogKickAnkle, swimAmt), -0.40f, flyAmt);
-			rightAnklePitch = lerp(lerp(groundAnkleR, frogKickAnkle, swimAmt), -0.40f, flyAmt);
+			float horizLegL = lerp(lerp(groundLegL, frogKickLegPitch, waterSwimAmt), crawlLegL, crawlAmt);
+			float horizLegR = lerp(lerp(groundLegR, frogKickLegPitch, waterSwimAmt), crawlLegR, crawlAmt);
+			float horizKneeL = lerp(lerp(groundKneeL, frogKickKnee, waterSwimAmt), crawlKneeL, crawlAmt);
+			float horizKneeR = lerp(lerp(groundKneeR, frogKickKnee, waterSwimAmt), crawlKneeR, crawlAmt);
+			float horizAnkleL = lerp(lerp(groundAnkleL, frogKickAnkle, waterSwimAmt), crawlAnkleL, crawlAmt);
+			float horizAnkleR = lerp(lerp(groundAnkleR, frogKickAnkle, waterSwimAmt), crawlAnkleR, crawlAmt);
+
+			leftLegPitch = lerp(horizLegL, flyLegL, flyAmt);
+			rightLegPitch = lerp(horizLegR, flyLegR, flyAmt);
+			leftKneeBend = lerp(horizKneeL, -0.12f, flyAmt);
+			rightKneeBend = lerp(horizKneeR, -0.12f, flyAmt);
+			leftAnklePitch = lerp(horizAnkleL, -0.40f, flyAmt);
+			rightAnklePitch = lerp(horizAnkleR, -0.40f, flyAmt);
 		}
 
 		applyWorldDelta(instance, HumanoidBone.LEFT_UPPER_LEG, new Quaternionf()
@@ -408,20 +440,42 @@ public final class VrmPoseSolver {
 			leftArmYaw = lerp(leftArmYaw, 0f, airAmt);
 			rightArmYaw = lerp(rightArmYaw, 0f, airAmt);
 		}
-		if (swimAmt > 0.01f) {
+		if (waterSwimAmt > 0.01f) {
 			float swimPitch = 1.55f + 1.05f * cosS - 0.25f * sinS;
 			float swimOut = Math.max(0f, 0.38f + 0.54f * sinS);
 			float swimInwardYaw = 0.26f * Math.max(0f, -sinS) + 0.14f * Math.max(0f, cosS);
 			float swimElbow = 0.62f - 0.36f * cosS + 0.25f * Math.max(0f, -sinS);
 
-			leftArmPitch = lerp(leftArmPitch, swimPitch, swimAmt);
-			rightArmPitch = lerp(rightArmPitch, swimPitch, swimAmt);
-			leftArmOutExtra = lerp(leftArmOutExtra, swimOut, swimAmt);
-			rightArmOutExtra = lerp(rightArmOutExtra, swimOut, swimAmt);
-			leftArmYaw = lerp(leftArmYaw, -swimInwardYaw, swimAmt);
-			rightArmYaw = lerp(rightArmYaw, swimInwardYaw, swimAmt);
-			leftElbowBend = lerp(leftElbowBend, swimElbow, swimAmt);
-			rightElbowBend = lerp(rightElbowBend, swimElbow, swimAmt);
+			leftArmPitch = lerp(leftArmPitch, swimPitch, waterSwimAmt);
+			rightArmPitch = lerp(rightArmPitch, swimPitch, waterSwimAmt);
+			leftArmOutExtra = lerp(leftArmOutExtra, swimOut, waterSwimAmt);
+			rightArmOutExtra = lerp(rightArmOutExtra, swimOut, waterSwimAmt);
+			leftArmYaw = lerp(leftArmYaw, -swimInwardYaw, waterSwimAmt);
+			rightArmYaw = lerp(rightArmYaw, swimInwardYaw, waterSwimAmt);
+			leftElbowBend = lerp(leftElbowBend, swimElbow, waterSwimAmt);
+			rightElbowBend = lerp(rightElbowBend, swimElbow, waterSwimAmt);
+		}
+		if (crawlAmt > 0.01f) {
+			// Land prone / army crawl: propped on forearms when stationary, alternating reach-and-pull when moving
+			float reachL = (float) Math.cos(crawlPhase + Math.PI) * crawlMove;
+			float reachR = (float) Math.cos(crawlPhase) * crawlMove;
+			float crawlPitchL = 2.05f + reachL * 0.55f;
+			float crawlPitchR = 2.05f + reachR * 0.55f;
+			float crawlOutL = 0.28f + Math.max(0f, -reachL) * 0.22f;
+			float crawlOutR = 0.28f + Math.max(0f, -reachR) * 0.22f;
+			float crawlYawL = -(0.22f + Math.max(0f, -reachL) * 0.16f);
+			float crawlYawR = 0.22f + Math.max(0f, -reachR) * 0.16f;
+			float crawlElbowL = 1.38f - reachL * 0.45f;
+			float crawlElbowR = 1.38f - reachR * 0.45f;
+
+			leftArmPitch = lerp(leftArmPitch, crawlPitchL, crawlAmt);
+			rightArmPitch = lerp(rightArmPitch, crawlPitchR, crawlAmt);
+			leftArmOutExtra = lerp(leftArmOutExtra, crawlOutL, crawlAmt);
+			rightArmOutExtra = lerp(rightArmOutExtra, crawlOutR, crawlAmt);
+			leftArmYaw = lerp(leftArmYaw, crawlYawL, crawlAmt);
+			rightArmYaw = lerp(rightArmYaw, crawlYawR, crawlAmt);
+			leftElbowBend = lerp(leftElbowBend, crawlElbowL, crawlAmt);
+			rightElbowBend = lerp(rightElbowBend, crawlElbowR, crawlAmt);
 		}
 
 		// Elytra glide pose blend
@@ -437,9 +491,98 @@ public final class VrmPoseSolver {
 			rightArmYaw = lerp(rightArmYaw, 0f, flyAmt);
 		}
 
-		// Item / Bow / Crossbow / Shield / Block poses
+		// Item / Gun (TaCZ) / Bow / Crossbow / Shield / Block poses
 		// Note: around axisUp (+Y), POSITIVE yaw rotates forward toward character's LEFT, NEGATIVE toward RIGHT
-		if (state.rightArmPose == VrmPoseState.ArmPose.BOW || state.leftArmPose == VrmPoseState.ArmPose.BOW) {
+		if (state.holdingGun || state.rightArmPose == VrmPoseState.ArmPose.GUN_HOLD || state.leftArmPose == VrmPoseState.ArmPose.GUN_HOLD) {
+			boolean rightMain = state.rightArmPose == VrmPoseState.ArmPose.GUN_HOLD || state.mainHandRight;
+			float aimT = clamp(state.gunAimProgress, 0f, 1f);
+			float gunSprint = Math.max(clamp(state.gunSprintTime, 0f, 1f), sprintAmt * effectiveWalk) * (1f - aimT) * (1f - crawlAmt);
+			float recoilPitch = clamp(state.gunRecoil, 0f, 1f) * 0.09f;
+			float gunBob = (float) Math.sin(phase * 2.0f) * 0.025f * effectiveWalk * (1f - aimT * 0.7f);
+			float aimYaw = -clampedYaw - totalUpperBodyYaw * 0.65f;
+			// When prone, torso is pitched -90 deg horizontally, so arms must pitch forward by ~+1.32 rad
+			float pronePitchShift = crawlAmt * 1.32f;
+
+			float mainPitch;
+			float mainYaw;
+			float mainElbow;
+			float mainOut;
+			float suppPitch;
+			float suppYaw;
+			float suppElbow;
+			float suppOut;
+
+			if (state.gunIsPistol) {
+				float hipPitch = 1.18f - clampedPitch * 0.55f + gunBob;
+				float adsPitch = 1.52f - clampedPitch + recoilPitch;
+				mainPitch = lerp(hipPitch, adsPitch, aimT) + pronePitchShift;
+				mainYaw = aimYaw + lerp(0.24f, 0.16f, aimT);
+				mainElbow = lerp(0.36f, 0.16f, aimT);
+				mainOut = lerp(-0.18f, -0.24f, aimT);
+
+				suppPitch = lerp(hipPitch, adsPitch, aimT) + pronePitchShift;
+				suppYaw = aimYaw - lerp(0.30f, 0.24f, aimT);
+				suppElbow = lerp(0.38f, 0.20f, aimT);
+				suppOut = lerp(-0.18f, -0.22f, aimT);
+			} else {
+				// Two-handed rifle / SMG / shotgun / sniper pose matching TaCZ 3rd-person posture
+				float hipPitch = 1.18f - clampedPitch * 0.55f + gunBob;
+				float adsPitch = 1.52f - clampedPitch + recoilPitch;
+				mainPitch = lerp(hipPitch, adsPitch, aimT) + pronePitchShift;
+				mainYaw = aimYaw + lerp(0.42f, 0.16f, aimT);
+				mainElbow = lerp(0.55f, 0.24f, aimT);
+				mainOut = lerp(-0.18f, -0.24f, aimT);
+
+				suppPitch = lerp(1.26f - clampedPitch * 0.55f + gunBob, adsPitch + 0.04f, aimT) + pronePitchShift;
+				suppYaw = aimYaw - lerp(0.58f, 0.50f, aimT);
+				suppElbow = lerp(0.45f, 0.36f, aimT);
+				suppOut = lerp(-0.20f, -0.22f, aimT);
+
+				if (gunSprint > 0.01f && !state.gunReloading) {
+					float sprintBob = (float) Math.cos(phase) * 0.06f * effectiveWalk;
+					mainPitch = lerp(mainPitch, 0.96f + sprintBob, gunSprint);
+					mainYaw = lerp(mainYaw, 0.64f, gunSprint);
+					mainElbow = lerp(mainElbow, 0.82f, gunSprint);
+
+					suppPitch = lerp(suppPitch, 1.14f - sprintBob, gunSprint);
+					suppYaw = lerp(suppYaw, -0.68f, gunSprint);
+					suppElbow = lerp(suppElbow, 0.78f, gunSprint);
+				}
+			}
+
+			if (state.gunReloading) {
+				float reloadWave = 0.5f - 0.5f * (float) Math.cos(timeSec * 4.5f);
+				mainPitch = 1.12f - clampedPitch * 0.35f + pronePitchShift;
+				mainYaw = aimYaw + 0.48f;
+				mainElbow = 0.65f;
+				// Support hand dips toward waist/mag pouch and returns to receiver
+				suppPitch = lerp(1.20f, 0.58f, reloadWave) + pronePitchShift * 0.7f;
+				suppYaw = aimYaw - lerp(0.55f, 0.18f, reloadWave);
+				suppElbow = lerp(0.55f, 1.15f, reloadWave);
+			}
+
+			if (rightMain) {
+				rightArmPitch = mainPitch;
+				rightArmYaw = mainYaw;
+				rightElbowBend = mainElbow;
+				rightArmOutExtra = mainOut;
+
+				leftArmPitch = suppPitch;
+				leftArmYaw = suppYaw;
+				leftElbowBend = suppElbow;
+				leftArmOutExtra = suppOut;
+			} else {
+				leftArmPitch = mainPitch;
+				leftArmYaw = -mainYaw;
+				leftElbowBend = mainElbow;
+				leftArmOutExtra = mainOut;
+
+				rightArmPitch = suppPitch;
+				rightArmYaw = -suppYaw;
+				rightElbowBend = suppElbow;
+				rightArmOutExtra = suppOut;
+			}
+		} else if (state.rightArmPose == VrmPoseState.ArmPose.BOW || state.leftArmPose == VrmPoseState.ArmPose.BOW) {
 			boolean bowInRight = (state.rightArmPose == VrmPoseState.ArmPose.BOW);
 			float rawPull = clamp(state.ticksUsingItem / 20.0f, 0f, 1f);
 			float drawT = 1f - (1f - rawPull) * (1f - rawPull);

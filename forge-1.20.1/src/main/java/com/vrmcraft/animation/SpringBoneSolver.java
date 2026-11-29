@@ -27,15 +27,30 @@ public final class SpringBoneSolver {
 	public static final class SpringState {
 		public final List<List<JointState>> chainJoints = new ArrayList<>();
 		public final List<Boolean> chainVerticalOnly = new ArrayList<>();
+		public final List<Boolean> chainFrontHair = new ArrayList<>();
+		public final List<Boolean> chainIsHair = new ArrayList<>();
 
 		public SpringState(VrmModelData model, Matrix4f[] restWorld) {
 			int chestNode = model.getHumanoidNode(HumanoidBone.CHEST);
 			int upperChestNode = model.getHumanoidNode(HumanoidBone.UPPER_CHEST);
 			int spineNode = model.getHumanoidNode(HumanoidBone.SPINE);
+			int headNode = model.getHumanoidNode(HumanoidBone.HEAD);
+			Vector3f headOrigin = new Vector3f();
+			boolean hasHead = headNode >= 0 && headNode < restWorld.length;
+			if (hasHead) {
+				restWorld[headNode].getTranslation(headOrigin);
+			}
+			float forwardSign = (model.version == com.vrmcraft.vrm.VrmVersion.VRM_1_0) ? 1f : -1f;
 
 			for (VrmSpringBoneData.SpringChain chain : model.springBoneData.chains) {
 				List<JointState> joints = new ArrayList<>(chain.joints.size());
 				boolean verticalOnly = isBustOrChestChainName(chain.name);
+				boolean frontHair = isFrontHairName(chain.name);
+				boolean hairNameMatched = frontHair || isHairName(chain.name);
+				boolean excludedFromFrontHair = isNonFrontHairName(chain.name);
+				Vector3f chainRootPos = null;
+				Vector3f chainLastTailPos = null;
+				boolean rootUnderHead = false;
 
 				for (int i = 0; i < chain.joints.size(); i++) {
 					JointState js = new JointState();
@@ -43,6 +58,15 @@ public final class SpringBoneSolver {
 					VrmNodeData node = model.nodes.get(nodeIdx);
 					if (isBustOrChestChainName(node.name)) {
 						verticalOnly = true;
+					}
+					if (isFrontHairName(node.name)) {
+						frontHair = true;
+						hairNameMatched = true;
+					} else if (isHairName(node.name)) {
+						hairNameMatched = true;
+					}
+					if (isNonFrontHairName(node.name)) {
+						excludedFromFrontHair = true;
 					}
 
 					Vector3f headPos = new Vector3f();
@@ -60,6 +84,23 @@ public final class SpringBoneSolver {
 						restWorld[nodeIdx].transformDirection(offset);
 						tailPos.set(headPos).add(offset);
 					}
+
+					if (i == 0) {
+						chainRootPos = new Vector3f(headPos);
+						if (hasHead) {
+							int p = node.parentIndex;
+							int hops = 0;
+							while (p >= 0 && hops < 6) {
+								if (p == headNode) {
+									rootUnderHead = true;
+									break;
+								}
+								p = model.nodes.get(p).parentIndex;
+								hops++;
+							}
+						}
+					}
+					chainLastTailPos = new Vector3f(tailPos);
 
 					Vector3f diff = new Vector3f(tailPos).sub(headPos);
 					float len = diff.length();
@@ -101,9 +142,105 @@ public final class SpringBoneSolver {
 					js.prevTail.set(tailPos);
 					joints.add(js);
 				}
+
+				// Structural detection for unnamed / VRoid front-hair (bangs) chains attached under HEAD
+				if (!frontHair && !verticalOnly && !excludedFromFrontHair && rootUnderHead
+						&& chainRootPos != null && chainLastTailPos != null) {
+					float rootForward = (chainRootPos.z - headOrigin.z) * forwardSign;
+					float tipForward = (chainLastTailPos.z - headOrigin.z) * forwardSign;
+					float lateral = Math.abs(chainRootPos.x - headOrigin.x);
+					boolean notPointingUp = chainLastTailPos.y <= chainRootPos.y + 0.03f;
+					boolean foreheadRoot = rootForward > 0.035f && tipForward > 0.035f
+							&& lateral < rootForward * 1.55f + 0.02f;
+					boolean crownDrapeForward = rootForward > 0.01f && tipForward > 0.055f
+							&& lateral < 0.095f;
+					if (notPointingUp && (foreheadRoot || crownDrapeForward)) {
+						frontHair = true;
+					}
+				}
+
 				chainJoints.add(joints);
 				chainVerticalOnly.add(verticalOnly);
+				chainFrontHair.add(frontHair);
+				chainIsHair.add(!verticalOnly && (frontHair || hairNameMatched || rootUnderHead));
 			}
+		}
+
+		private static boolean isHairName(String name) {
+			if (name == null || name.isEmpty()) {
+				return false;
+			}
+			String lower = name.toLowerCase(Locale.ROOT);
+			return lower.contains("hair")
+					|| lower.contains("bang")
+					|| lower.contains("maegami")
+					|| lower.contains("pony")
+					|| lower.contains("twin")
+					|| lower.contains("ahoge")
+					|| lower.contains("髪")
+					|| lower.contains("毛")
+					|| lower.contains("머리");
+		}
+
+		private static boolean isFrontHairName(String name) {
+			if (name == null || name.isEmpty()) {
+				return false;
+			}
+			String lower = name.toLowerCase(Locale.ROOT);
+			if (lower.contains("bang")
+					|| lower.contains("maegami")
+					|| lower.contains("forelock")
+					|| lower.contains("fringe")
+					|| lower.contains("front_hair")
+					|| lower.contains("fronthair")
+					|| lower.contains("hair_front")
+					|| lower.contains("hairfront")
+					|| lower.contains("hair_f")
+					|| lower.contains("hairf")
+					|| lower.contains("前髪")
+					|| lower.contains("まえがみ")
+					|| lower.contains("앞머리")) {
+				return true;
+			}
+			boolean hasHair = lower.contains("hair") || lower.contains("髪") || lower.contains("머리");
+			boolean hasFront = lower.contains("front") || lower.contains("前") || lower.contains("앞");
+			return hasHair && hasFront;
+		}
+
+		private static boolean isNonFrontHairName(String name) {
+			if (name == null || name.isEmpty()) {
+				return false;
+			}
+			String lower = name.toLowerCase(Locale.ROOT);
+			return lower.contains("back")
+					|| lower.contains("rear")
+					|| lower.contains("tail")
+					|| lower.contains("pony")
+					|| lower.contains("twin")
+					|| lower.contains("side")
+					|| lower.contains("ear")
+					|| lower.contains("horn")
+					|| lower.contains("ribbon")
+					|| lower.contains("bow")
+					|| lower.contains("hat")
+					|| lower.contains("cap")
+					|| lower.contains("ahoge")
+					|| lower.contains("pierce")
+					|| lower.contains("skirt")
+					|| lower.contains("sleeve")
+					|| lower.contains("cape")
+					|| lower.contains("wing")
+					|| lower.contains("後ろ")
+					|| lower.contains("うしろ")
+					|| lower.contains("横")
+					|| lower.contains("サイド")
+					|| lower.contains("テール")
+					|| lower.contains("耳")
+					|| lower.contains("角")
+					|| lower.contains("リボン")
+					|| lower.contains("アホ毛")
+					|| lower.contains("뒷")
+					|| lower.contains("옆");
 		}
 
 		private static boolean isBustOrChestChainName(String name) {
@@ -193,14 +330,25 @@ public final class SpringBoneSolver {
 		Vector3f targetDir = new Vector3f();
 		Vector3f restTailWorld = new Vector3f();
 		Vector3f verticalInertia = new Vector3f();
+		Vector3f midPoint = new Vector3f();
+		Vector3f midResolved = new Vector3f();
 		Quaternionf parentRot = new Quaternionf();
 		Quaternionf deltaRot = new Quaternionf();
 		Matrix4f localMat = new Matrix4f();
 
+		List<BodyCollider> bodyColliders = poseState.hairBodyCollision ? buildBodyColliders(instance) : List.of();
+
 		for (int c = 0; c < sb.chains.size(); c++) {
 			VrmSpringBoneData.SpringChain chain = sb.chains.get(c);
 			List<JointState> jointStates = instance.springState.chainJoints.get(c);
+			if (poseState.lockFrontHair && instance.springState.chainFrontHair.get(c)) {
+				for (JointState js : jointStates) {
+					js.initialized = false;
+				}
+				continue;
+			}
 			boolean verticalOnly = instance.springState.chainVerticalOnly.get(c);
+			boolean applyBodyCollision = poseState.hairBodyCollision && instance.springState.chainIsHair.get(c) && !bodyColliders.isEmpty();
 
 			for (int j = 0; j < chain.joints.size(); j++) {
 				VrmSpringBoneData.Joint joint = chain.joints.get(j);
@@ -264,7 +412,14 @@ public final class SpringBoneSolver {
 				// Constrain length
 				constrainLength(headPos, nextTail, js.boneLength);
 
-				// Resolve colliders
+				// Resolve automatic anatomical body colliders for hair chains with swept substeps
+				// so fast movement/turning cannot tunnel hair through the head/torso to the opposite side
+				if (applyBodyCollision) {
+					float hairRadius = Math.max(joint.hitRadius, 0.015f);
+					resolveBodyCollidersSwept(headPos, js.currentTail, nextTail, js.boneLength, hairRadius, bodyColliders, midPoint, midResolved);
+				}
+
+				// Resolve model-authored colliders
 				for (int cgIdx : chain.colliderGroupIndices) {
 					if (cgIdx < 0 || cgIdx >= sb.colliderGroups.size()) {
 						continue;
@@ -374,7 +529,147 @@ public final class SpringBoneSolver {
 		resolveSphereCollider(tail, closest, minRadius);
 	}
 
+	private static void resolveBodyCollidersSwept(
+			Vector3f headPos,
+			Vector3f prevTail,
+			Vector3f targetTail,
+			float boneLength,
+			float hairRadius,
+			List<BodyCollider> bodyColliders,
+			Vector3f midPoint,
+			Vector3f midResolved
+	) {
+		float moveDist = prevTail.distance(targetTail);
+		int substeps = Math.max(1, Math.min(6, (int) Math.ceil(moveDist / 0.045f)));
+		Vector3f stepDelta = new Vector3f(targetTail).sub(prevTail).div(substeps);
+		Vector3f cur = new Vector3f(prevTail);
+
+		for (int s = 0; s < substeps; s++) {
+			cur.add(stepDelta);
+			constrainLength(headPos, cur, boneLength);
+
+			for (BodyCollider bc : bodyColliders) {
+				float minRadius = hairRadius + bc.radius;
+				// Check segment midpoint to keep long hair strands from cutting across chest/shoulders
+				midPoint.set(headPos).add(cur).mul(0.5f);
+				midResolved.set(midPoint);
+				if (bc.isCapsule) {
+					resolveCapsuleCollider(midResolved, bc.a, bc.b, minRadius);
+				} else {
+					resolveSphereCollider(midResolved, bc.a, minRadius);
+				}
+				if (midResolved.distanceSquared(midPoint) > 1e-8f) {
+					cur.add(
+							(midResolved.x - midPoint.x) * 1.5f,
+							(midResolved.y - midPoint.y) * 1.5f,
+							(midResolved.z - midPoint.z) * 1.5f
+					);
+					constrainLength(headPos, cur, boneLength);
+				}
+
+				// Check tail directly
+				if (bc.isCapsule) {
+					resolveCapsuleCollider(cur, bc.a, bc.b, minRadius);
+				} else {
+					resolveSphereCollider(cur, bc.a, minRadius);
+				}
+				constrainLength(headPos, cur, boneLength);
+			}
+		}
+
+		targetTail.set(cur);
+	}
+
 	private static float clamp(float v, float min, float max) {
 		return Math.max(min, Math.min(max, v));
+	}
+
+	private record BodyCollider(Vector3f a, Vector3f b, float radius, boolean isCapsule) {
+		static BodyCollider sphere(Vector3f center, float radius) {
+			return new BodyCollider(center, center, radius, false);
+		}
+
+		static BodyCollider capsule(Vector3f a, Vector3f b, float radius) {
+			return new BodyCollider(a, b, radius, true);
+		}
+	}
+
+	private static List<BodyCollider> buildBodyColliders(VrmSkeletonInstance instance) {
+		VrmModelData model = instance.model;
+		List<BodyCollider> list = new ArrayList<>(8);
+		float hScale = clamp(model.modelHeightMeters / 1.6f, 0.5f, 1.5f);
+
+		int headNode = model.getHumanoidNode(HumanoidBone.HEAD);
+		int neckNode = model.getHumanoidNode(HumanoidBone.NECK);
+		int upperChestNode = model.getHumanoidNode(HumanoidBone.UPPER_CHEST);
+		int chestNode = model.getHumanoidNode(HumanoidBone.CHEST);
+		int spineNode = model.getHumanoidNode(HumanoidBone.SPINE);
+		int hipsNode = model.getHumanoidNode(HumanoidBone.HIPS);
+		int lUpperArm = model.getHumanoidNode(HumanoidBone.LEFT_UPPER_ARM);
+		int lLowerArm = model.getHumanoidNode(HumanoidBone.LEFT_LOWER_ARM);
+		int rUpperArm = model.getHumanoidNode(HumanoidBone.RIGHT_UPPER_ARM);
+		int rLowerArm = model.getHumanoidNode(HumanoidBone.RIGHT_LOWER_ARM);
+
+		if (headNode >= 0) {
+			Vector3f headCenter = new Vector3f();
+			instance.worldMatrices[headNode].getTranslation(headCenter);
+			Vector3f headUp = new Vector3f(0f, 0.095f * hScale, 0f);
+			instance.worldMatrices[headNode].transformDirection(headUp);
+			headCenter.add(headUp);
+			list.add(BodyCollider.sphere(headCenter, 0.092f * hScale));
+		}
+
+		int topTorsoNode = upperChestNode >= 0 ? upperChestNode : (chestNode >= 0 ? chestNode : spineNode);
+		int neckAnchor = neckNode >= 0 ? neckNode : headNode;
+		if (neckAnchor >= 0 && topTorsoNode >= 0 && neckAnchor != topTorsoNode) {
+			Vector3f a = new Vector3f();
+			Vector3f b = new Vector3f();
+			instance.worldMatrices[neckAnchor].getTranslation(a);
+			instance.worldMatrices[topTorsoNode].getTranslation(b);
+			list.add(BodyCollider.capsule(a, b, 0.062f * hScale));
+		}
+
+		if (topTorsoNode >= 0 && spineNode >= 0 && topTorsoNode != spineNode) {
+			Vector3f a = new Vector3f();
+			Vector3f b = new Vector3f();
+			instance.worldMatrices[topTorsoNode].getTranslation(a);
+			instance.worldMatrices[spineNode].getTranslation(b);
+			list.add(BodyCollider.capsule(a, b, 0.110f * hScale));
+		}
+
+		int lowerTorsoTop = spineNode >= 0 ? spineNode : topTorsoNode;
+		if (lowerTorsoTop >= 0 && hipsNode >= 0 && lowerTorsoTop != hipsNode) {
+			Vector3f a = new Vector3f();
+			Vector3f b = new Vector3f();
+			instance.worldMatrices[lowerTorsoTop].getTranslation(a);
+			instance.worldMatrices[hipsNode].getTranslation(b);
+			list.add(BodyCollider.capsule(a, b, 0.105f * hScale));
+		}
+
+		if (lUpperArm >= 0 && rUpperArm >= 0) {
+			Vector3f ls = new Vector3f();
+			Vector3f rs = new Vector3f();
+			instance.worldMatrices[lUpperArm].getTranslation(ls);
+			instance.worldMatrices[rUpperArm].getTranslation(rs);
+			list.add(BodyCollider.capsule(ls, rs, 0.075f * hScale));
+		}
+
+		if (lUpperArm >= 0 && lLowerArm >= 0) {
+			Vector3f a = new Vector3f();
+			Vector3f b = new Vector3f();
+			instance.worldMatrices[lUpperArm].getTranslation(a);
+			instance.worldMatrices[lLowerArm].getTranslation(b);
+			list.add(BodyCollider.capsule(a, b, 0.048f * hScale));
+		}
+
+		if (rUpperArm >= 0 && rLowerArm >= 0) {
+			Vector3f a = new Vector3f();
+			Vector3f b = new Vector3f();
+			instance.worldMatrices[rUpperArm].getTranslation(a);
+			instance.worldMatrices[rLowerArm].getTranslation(b);
+			list.add(BodyCollider.capsule(a, b, 0.048f * hScale));
+		}
+
+		return list;
 	}
 }

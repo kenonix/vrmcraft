@@ -44,6 +44,17 @@ public final class VrmPoseState {
 	public double worldZ;
 
 	public boolean firstPersonHiddenHead = false;
+	public boolean lockFrontHair = true;
+	public boolean hairBodyCollision = true;
+	public float sitOffsetY = 0.0f;
+
+	// Firearm / TaCZ pose state
+	public boolean holdingGun = false;
+	public boolean gunIsPistol = false;
+	public float gunAimProgress = 0.0f;
+	public float gunSprintTime = 0.0f;
+	public boolean gunReloading = false;
+	public float gunRecoil = 0.0f;
 
 	public enum ArmPose {
 		EMPTY,
@@ -53,6 +64,7 @@ public final class VrmPoseState {
 		CROSSBOW_CHARGE,
 		CROSSBOW_HOLD,
 		SPEAR,
-		SPYGLASS
+		SPYGLASS,
+		GUN_HOLD
 	}
 }

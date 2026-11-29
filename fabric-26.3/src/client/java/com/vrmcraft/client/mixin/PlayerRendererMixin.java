@@ -1,6 +1,7 @@
 package com.vrmcraft.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.vrmcraft.client.compat.TaczCompatBridge;
 import com.vrmcraft.client.config.VrmClientConfig;
 import com.vrmcraft.client.render.VrmPlayerManager;
 import com.vrmcraft.client.render.VrmRenderStateExt;
@@ -13,6 +14,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.entity.HumanoidArm;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -32,6 +34,10 @@ public class PlayerRendererMixin {
 			ext.vrmcraft$setOnGround(player.onGround() || player.onClimbable());
 			ext.vrmcraft$setVerticalVelocity((float) player.getDeltaMovement().y);
 			ext.vrmcraft$setCreativeFlying(player.getAbilities().flying);
+			boolean mainRight = player.getMainArm() == HumanoidArm.RIGHT;
+			ext.vrmcraft$setRightHandStack(mainRight ? player.getMainHandItem() : player.getOffhandItem());
+			ext.vrmcraft$setLeftHandStack(mainRight ? player.getOffhandItem() : player.getMainHandItem());
+			TaczCompatBridge.extractToRenderState(player, ext);
 		}
 	}
 

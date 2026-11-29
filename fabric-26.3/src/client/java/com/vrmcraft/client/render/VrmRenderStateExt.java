@@ -1,5 +1,7 @@
 package com.vrmcraft.client.render;
 
+import net.minecraft.world.item.ItemStack;
+
 import java.util.UUID;
 
 public interface VrmRenderStateExt {
@@ -26,4 +28,36 @@ public interface VrmRenderStateExt {
 	boolean vrmcraft$isCreativeFlying();
 
 	void vrmcraft$setCreativeFlying(boolean flying);
+
+	boolean vrmcraft$isHoldingGun();
+
+	void vrmcraft$setHoldingGun(boolean holding);
+
+	boolean vrmcraft$isGunPistol();
+
+	void vrmcraft$setGunIsPistol(boolean pistol);
+
+	float vrmcraft$getGunAimProgress();
+
+	void vrmcraft$setGunAimProgress(float progress);
+
+	float vrmcraft$getGunSprintTime();
+
+	void vrmcraft$setGunSprintTime(float sprintTime);
+
+	boolean vrmcraft$isGunReloading();
+
+	void vrmcraft$setGunReloading(boolean reloading);
+
+	float vrmcraft$getGunRecoil();
+
+	void vrmcraft$setGunRecoil(float recoil);
+
+	ItemStack vrmcraft$getRightHandStack();
+
+	void vrmcraft$setRightHandStack(ItemStack stack);
+
+	ItemStack vrmcraft$getLeftHandStack();
+
+	void vrmcraft$setLeftHandStack(ItemStack stack);
 }

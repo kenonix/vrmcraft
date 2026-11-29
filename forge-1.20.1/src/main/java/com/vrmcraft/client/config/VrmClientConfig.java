@@ -62,7 +62,10 @@ public final class VrmClientConfig {
 	public float offsetX = 0.0f;
 	public float offsetY = 0.0f;
 	public float offsetZ = 0.0f;
+	public float sitOffsetY = 0.0f;
 	public boolean springBoneEnabled = true;
+	public boolean lockFrontHair = true;
+	public boolean hairBodyCollision = true;
 	public boolean autoBlinkEnabled = true;
 	public boolean firstPersonArmEnabled = true;
 	public float fpArmScale = 2.0f;

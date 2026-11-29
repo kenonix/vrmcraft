@@ -639,4 +639,80 @@ class VrmAnimationAndPhysicsTest {
 		assertTrue(inst.headVertexMasks.get(0).get(0)[0], "Head-weighted vertex should be masked flat");
 		assertFalse(inst.headVertexMasks.get(0).get(0)[1], "Hips-weighted vertex should keep shading");
 	}
+
+	@Test
+	void proneCrawlStaysStillWhenStationaryAndAlternatesWhenMoving() {
+		VrmModelData model = createTestSkeleton(VrmVersion.VRM_0_X);
+		VrmSkeletonInstance inst = new VrmSkeletonInstance(model);
+
+		VrmPoseState pose = new VrmPoseState();
+		pose.swimAmount = 1.0f;
+		pose.isInWater = false;
+		pose.walkSpeed = 0.0f;
+		pose.deltaSeconds = 1f / 30f;
+		for (int i = 0; i < 25; i++) {
+			pose.ageInTicks += 1f;
+			VrmPoseSolver.solve(inst, pose, false);
+		}
+		Vector3f handAtT1 = new Vector3f();
+		Vector3f kneeAtT1 = new Vector3f();
+		inst.worldMatrices[7].getTranslation(handAtT1);
+		inst.worldMatrices[9].getTranslation(kneeAtT1);
+
+		for (int i = 0; i < 20; i++) {
+			pose.ageInTicks += 1f;
+			VrmPoseSolver.solve(inst, pose, false);
+		}
+		Vector3f handAtT2 = new Vector3f();
+		Vector3f kneeAtT2 = new Vector3f();
+		inst.worldMatrices[7].getTranslation(handAtT2);
+		inst.worldMatrices[9].getTranslation(kneeAtT2);
+
+		assertTrue(handAtT1.distance(handAtT2) < 0.03f,
+				"Stationary prone arm should stay steady (not doggy-paddle), drift=" + handAtT1.distance(handAtT2));
+		assertTrue(kneeAtT1.distance(kneeAtT2) < 0.02f,
+				"Stationary prone leg should stay steady (not frog-kick), drift=" + kneeAtT1.distance(kneeAtT2));
+
+		pose.walkSpeed = 1.0f;
+		pose.walkPosition = 1.2f;
+		for (int i = 0; i < 20; i++) {
+			VrmPoseSolver.solve(inst, pose, false);
+		}
+		Vector3f crawlHandA = new Vector3f();
+		inst.worldMatrices[7].getTranslation(crawlHandA);
+		pose.walkPosition += 3.3f;
+		VrmPoseSolver.solve(inst, pose, false);
+		Vector3f crawlHandB = new Vector3f();
+		inst.worldMatrices[7].getTranslation(crawlHandB);
+		assertTrue(crawlHandA.distance(crawlHandB) > 0.05f,
+				"Moving prone should animate alternating crawl arms, dist=" + crawlHandA.distance(crawlHandB));
+	}
+
+	@Test
+	void taczGunPoseRaisesBothArmsAndAimsForwardOnAds() {
+		VrmModelData model = createTestSkeleton(VrmVersion.VRM_0_X);
+		VrmSkeletonInstance inst = new VrmSkeletonInstance(model);
+
+		VrmPoseState hipPose = new VrmPoseState();
+		hipPose.holdingGun = true;
+		hipPose.rightArmPose = VrmPoseState.ArmPose.GUN_HOLD;
+		hipPose.gunAimProgress = 0.0f;
+		VrmPoseSolver.solve(inst, hipPose, false);
+		Vector3f shoulderPos = new Vector3f();
+		Vector3f leftHandHip = new Vector3f();
+		inst.worldMatrices[3].getTranslation(shoulderPos);
+		inst.worldMatrices[7].getTranslation(leftHandHip);
+		assertTrue(leftHandHip.z < shoulderPos.z - 0.15f,
+				"TaCZ hip-fire should raise support hand forward (-Z), handZ=" + leftHandHip.z + ", shoulderZ=" + shoulderPos.z);
+
+		VrmPoseState adsPose = new VrmPoseState();
+		adsPose.holdingGun = true;
+		adsPose.rightArmPose = VrmPoseState.ArmPose.GUN_HOLD;
+		adsPose.gunAimProgress = 1.0f;
+		VrmPoseSolver.solve(inst, adsPose, false);
+		Vector3f leftHandAds = new Vector3f();
+		inst.worldMatrices[7].getTranslation(leftHandAds);
+		assertTrue(leftHandAds.y > leftHandHip.y + 0.03f,
+				"TaCZ ADS should raise gun higher than hip-fire, adsY=" + leftHandAds.y + ", hipY=" + leftHandHip.y);
+	}
 }

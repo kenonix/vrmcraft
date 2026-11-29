@@ -7,6 +7,7 @@ import com.vrmcraft.animation.CpuSkinner;
 import com.vrmcraft.animation.VrmPoseSolver;
 import com.vrmcraft.animation.VrmPoseState;
 import com.vrmcraft.animation.VrmSkeletonInstance;
+import com.vrmcraft.client.compat.TaczCompatBridge;
 import com.vrmcraft.client.config.VrmClientConfig;
 import com.vrmcraft.network.VrmSyncState;
 import com.vrmcraft.vrm.HumanoidBone;
@@ -30,6 +31,7 @@ import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -102,8 +104,8 @@ public final class VrmRenderer {
 
 		// Render held items attached to VRM hands
 		if (!state.isSpectator) {
-			renderHeldItem(skeleton, HumanoidBone.RIGHT_HAND, state.rightHandItemState, autoScale, poseStack, collector, packedLight, state.outlineColor);
-			renderHeldItem(skeleton, HumanoidBone.LEFT_HAND, state.leftHandItemState, autoScale, poseStack, collector, packedLight, state.outlineColor);
+			renderHeldItem(skeleton, HumanoidBone.RIGHT_HAND, state.rightHandItemState, ext.vrmcraft$getRightHandStack(), autoScale, poseStack, collector, packedLight, state.outlineColor);
+			renderHeldItem(skeleton, HumanoidBone.LEFT_HAND, state.leftHandItemState, ext.vrmcraft$getLeftHandStack(), autoScale, poseStack, collector, packedLight, state.outlineColor);
 		}
 
 		poseStack.popPose();
@@ -158,25 +160,36 @@ public final class VrmRenderer {
 		skeleton.restWorldMatrices[upperArmNode].getTranslation(anchor);
 
 		VrmClientConfig cfg = VrmClientConfig.get();
+		boolean holdingTaczGun = TaczCompatBridge.isTaczGun(mc.player.getMainHandItem());
 		float autoScale = computeAutoScale(model) * entry.syncState.scale();
 		if (handNode >= 0) {
 			Vector3f handPos = new Vector3f();
 			skeleton.restWorldMatrices[handNode].getTranslation(handPos);
 			float armMeters = handPos.distance(anchor);
 			if (armMeters > 0.15f) {
-				autoScale = (0.54f / armMeters) * 1.22f;
+				autoScale = holdingTaczGun
+						? (0.64f / armMeters)
+						: ((0.54f / armMeters) * 1.22f);
 			}
 		}
-		autoScale *= cfg.fpArmScale;
+		if (!holdingTaczGun) {
+			autoScale *= cfg.fpArmScale;
+		}
 
 		float sideSign = isRight ? 1.0f : -1.0f;
 		poseStack.pushPose();
-		poseStack.translate((isRight ? -4.5f : 4.5f) / 16.0f, 1.0f / 16.0f, 0.0f);
-		poseStack.translate(sideSign * cfg.fpArmOffsetX, cfg.fpArmOffsetY, cfg.fpArmOffsetZ);
-		poseStack.rotate(Axis.ZP, isRight ? 0.08f : -0.08f);
-		poseStack.rotateDegrees(Axis.XP, cfg.fpArmRotX);
-		poseStack.rotateDegrees(Axis.YP, sideSign * cfg.fpArmRotY);
-		poseStack.rotateDegrees(Axis.ZP, sideSign * cfg.fpArmRotZ);
+		if (holdingTaczGun) {
+			// TaCZ animates the vanilla arm PoseStack directly onto the rifle grip/handguard;
+			// align VRM arm to the vanilla arm pivot without applying empty-hand FP offsets/rotations
+			poseStack.translate((isRight ? -4.5f : 4.5f) / 16.0f, 1.0f / 16.0f, 0.0f);
+		} else {
+			poseStack.translate((isRight ? -4.5f : 4.5f) / 16.0f, 1.0f / 16.0f, 0.0f);
+			poseStack.translate(sideSign * cfg.fpArmOffsetX, cfg.fpArmOffsetY, cfg.fpArmOffsetZ);
+			poseStack.rotate(Axis.ZP, isRight ? 0.08f : -0.08f);
+			poseStack.rotateDegrees(Axis.XP, cfg.fpArmRotX);
+			poseStack.rotateDegrees(Axis.YP, sideSign * cfg.fpArmRotY);
+			poseStack.rotateDegrees(Axis.ZP, sideSign * cfg.fpArmRotZ);
+		}
 		poseStack.scale(-autoScale, -autoScale, autoScale);
 		boolean isVrm1 = (model.version == VrmVersion.VRM_1_0);
 		float zRot = (isRight ^ isVrm1) ? -90.0f : 90.0f;
@@ -439,6 +452,7 @@ public final class VrmRenderer {
 			VrmSkeletonInstance skeleton,
 			HumanoidBone handBone,
 			ItemStackRenderState itemState,
+			ItemStack handStack,
 			float autoScale,
 			PoseStack poseStack,
 			SubmitNodeCollector collector,
@@ -468,6 +482,12 @@ public final class VrmRenderer {
 		poseStack.pushPose();
 		poseStack.translate(pos.x, pos.y, pos.z);
 		poseStack.rotate(deltaFromRest);
+		VrmClientConfig.ItemGripOffset custom = VrmClientConfig.get().resolveItemGripOffset(handStack);
+		if (custom != null && !custom.isZero()) {
+			float xSign = (isRight ^ isVrm1) ? 1.0f : -1.0f;
+			float zSign = isVrm1 ? 1.0f : -1.0f;
+			poseStack.translate(custom.axisFor(isRight) * xSign, -custom.palmFor(isRight), custom.sideFor(isRight) * zSign);
+		}
 		float invScale = 1.0f / Math.max(0.1f, autoScale);
 		poseStack.scale(invScale, invScale, invScale);
 		float zFix = (isRight ^ isVrm1) ? 90.0f : -90.0f;
@@ -525,6 +545,20 @@ public final class VrmRenderer {
 		pose.lockFrontHair = VrmClientConfig.get().lockFrontHair;
 		pose.hairBodyCollision = VrmClientConfig.get().hairBodyCollision;
 		pose.sitOffsetY = VrmClientConfig.get().sitOffsetY;
+
+		pose.holdingGun = ext.vrmcraft$isHoldingGun();
+		pose.gunIsPistol = ext.vrmcraft$isGunPistol();
+		pose.gunAimProgress = ext.vrmcraft$getGunAimProgress();
+		pose.gunSprintTime = ext.vrmcraft$getGunSprintTime();
+		pose.gunReloading = ext.vrmcraft$isGunReloading();
+		pose.gunRecoil = ext.vrmcraft$getGunRecoil();
+		if (pose.holdingGun) {
+			if (pose.mainHandRight) {
+				pose.rightArmPose = VrmPoseState.ArmPose.GUN_HOLD;
+			} else {
+				pose.leftArmPose = VrmPoseState.ArmPose.GUN_HOLD;
+			}
+		}
 		return pose;
 	}
 

@@ -28,9 +28,12 @@ public class VrmManagerScreen extends Screen {
 	private int filesPerPage = 4;
 
 	private float previewYaw = 0.0f;
-	private float previewPitch = 5.0f;
+	private float previewPitch = 0.0f;
 	private float previewZoom = 1.0f;
+	private float previewPanX = 0.0f;
+	private float previewPanY = 0.0f;
 	private boolean draggingPreview = false;
+	private boolean panningPreview = false;
 
 	private int previewLeft;
 	private int previewRight;
@@ -117,8 +120,8 @@ public class VrmManagerScreen extends Screen {
 		}).bounds(margin, footerBase + 39, leftW, 18).build());
 
 		int ry = this.previewTop;
-		int btnH = 17;
-		int rowGap = 19;
+		int btnH = 16;
+		int rowGap = 17;
 		int colGap = 4;
 		int colW = (rightW - colGap) / 2;
 
@@ -134,6 +137,19 @@ public class VrmManagerScreen extends Screen {
 			cfg.save();
 			VrmPlayerManager.syncLocalStateToServer();
 			btn.setMessage(toggleLabel("gui.vrmcraft.spring_bone", cfg.springBoneEnabled));
+		}).bounds(rightX + colW + colGap, ry, colW, btnH).build());
+		ry += rowGap;
+
+		this.addRenderableWidget(Button.builder(toggleLabel("gui.vrmcraft.lock_front_hair", cfg.lockFrontHair), btn -> {
+			cfg.lockFrontHair = !cfg.lockFrontHair;
+			cfg.save();
+			btn.setMessage(toggleLabel("gui.vrmcraft.lock_front_hair", cfg.lockFrontHair));
+		}).bounds(rightX, ry, colW, btnH).build());
+
+		this.addRenderableWidget(Button.builder(toggleLabel("gui.vrmcraft.hair_body_collision", cfg.hairBodyCollision), btn -> {
+			cfg.hairBodyCollision = !cfg.hairBodyCollision;
+			cfg.save();
+			btn.setMessage(toggleLabel("gui.vrmcraft.hair_body_collision", cfg.hairBodyCollision));
 		}).bounds(rightX + colW + colGap, ry, colW, btnH).build());
 		ry += rowGap;
 
@@ -180,6 +196,12 @@ public class VrmManagerScreen extends Screen {
 			cfg.offsetZ = val;
 			cfg.save();
 			VrmPlayerManager.syncLocalStateToServer();
+		}));
+		ry += rowGap;
+
+		this.addRenderableWidget(new FloatSlider(rightX, ry, rightW, btnH, "gui.vrmcraft.sit_offset_y", -0.6f, 0.6f, cfg.sitOffsetY, val -> {
+			cfg.sitOffsetY = val;
+			cfg.save();
 		}));
 		ry += rowGap;
 
@@ -234,9 +256,12 @@ public class VrmManagerScreen extends Screen {
 			cfg.offsetX = 0.0f;
 			cfg.offsetY = 0.0f;
 			cfg.offsetZ = 0.0f;
+			cfg.sitOffsetY = 0.0f;
 			previewYaw = 0.0f;
-			previewPitch = 5.0f;
+			previewPitch = 0.0f;
 			previewZoom = 1.0f;
+			previewPanX = 0.0f;
+			previewPanY = 0.0f;
 			cfg.save();
 			VrmPlayerManager.syncLocalStateToServer();
 			rebuildWidgets();
@@ -281,7 +306,7 @@ public class VrmManagerScreen extends Screen {
 
 				guiGraphics.enableScissor(previewLeft + 1, previewTop + 1, previewRight - 1, previewBottom - 1);
 				guiGraphics.pose().pushPose();
-				guiGraphics.pose().translate(cx, bottomY, 150.0f);
+				guiGraphics.pose().translate(cx + previewPanX, bottomY + previewPanY, 150.0f);
 				guiGraphics.pose().scale(previewPixelsPerMeter, previewPixelsPerMeter, -previewPixelsPerMeter);
 				guiGraphics.pose().mulPose(new Quaternionf().rotateZ((float) Math.PI));
 				guiGraphics.flush();
@@ -300,7 +325,8 @@ public class VrmManagerScreen extends Screen {
 				guiGraphics.disableScissor();
 
 				String info = model.title + " (" + model.version + ")";
-				guiGraphics.drawCenteredString(this.font, info, cx, previewBottom - 16, 0xAADDFF);
+				guiGraphics.drawCenteredString(this.font, info, cx, previewBottom - 22, 0xAADDFF);
+				guiGraphics.drawCenteredString(this.font, Component.translatable("gui.vrmcraft.preview_hint"), cx, previewBottom - 11, 0x888888);
 			} else if (availableFiles.isEmpty()) {
 				int cx = (previewLeft + previewRight) / 2;
 				int cy = (previewTop + previewBottom) / 2;
@@ -317,9 +343,15 @@ public class VrmManagerScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
-		if (button == 0 && mouseX >= previewLeft && mouseX <= previewRight && mouseY >= previewTop && mouseY <= previewBottom) {
-			draggingPreview = true;
-			return true;
+		if (mouseX >= previewLeft && mouseX <= previewRight && mouseY >= previewTop && mouseY <= previewBottom) {
+			if (button == 0) {
+				draggingPreview = true;
+				return true;
+			}
+			if (button == 1 || button == 2) {
+				panningPreview = true;
+				return true;
+			}
 		}
 		return super.mouseClicked(mouseX, mouseY, button);
 	}
@@ -328,7 +360,12 @@ public class VrmManagerScreen extends Screen {
 	public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
 		if (draggingPreview && button == 0) {
 			previewYaw += (float) dragX * 1.4f;
-			previewPitch = Math.max(-45f, Math.min(45f, previewPitch - (float) dragY * 0.8f));
+			previewPitch = Math.max(-75f, Math.min(75f, previewPitch - (float) dragY * 0.8f));
+			return true;
+		}
+		if (panningPreview && (button == 1 || button == 2)) {
+			previewPanX = Math.max(-160f, Math.min(160f, previewPanX + (float) dragX));
+			previewPanY = Math.max(-160f, Math.min(160f, previewPanY + (float) dragY));
 			return true;
 		}
 		return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -337,7 +374,7 @@ public class VrmManagerScreen extends Screen {
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
 		if (mouseX >= previewLeft && mouseX <= previewRight && mouseY >= previewTop && mouseY <= previewBottom) {
-			previewZoom = Math.max(0.5f, Math.min(2.2f, previewZoom + (float) delta * 0.1f));
+			previewYaw = (previewYaw + (float) delta * 18.0f) % 360.0f;
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, delta);
@@ -345,7 +382,12 @@ public class VrmManagerScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(double mouseX, double mouseY, int button) {
-		draggingPreview = false;
+		if (button == 0) {
+			draggingPreview = false;
+		}
+		if (button == 1 || button == 2) {
+			panningPreview = false;
+		}
 		return super.mouseReleased(mouseX, mouseY, button);
 	}
 

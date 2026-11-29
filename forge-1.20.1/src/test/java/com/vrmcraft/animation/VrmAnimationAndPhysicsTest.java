@@ -213,7 +213,13 @@ class VrmAnimationAndPhysicsTest {
 		VrmPoseSolver.solve(inst, sitPose, false);
 		Vector3f hipsPos = new Vector3f();
 		inst.worldMatrices[0].getTranslation(hipsPos);
-		assertTrue(hipsPos.y > 0.42f && hipsPos.y < 0.52f, "Sitting hips should sit around 0.48m without sinking ankles, got " + hipsPos.y);
+		assertTrue(hipsPos.y > 0.72f && hipsPos.y < 0.80f, "Sitting hips should sit cleanly on seat surface (~0.76m), got " + hipsPos.y);
+
+		sitPose.sitOffsetY = 0.15f;
+		VrmPoseSolver.solve(inst, sitPose, false);
+		Vector3f raisedHipsPos = new Vector3f();
+		inst.worldMatrices[0].getTranslation(raisedHipsPos);
+		assertEquals(hipsPos.y + 0.15f, raisedHipsPos.y, 1e-4f, "sitOffsetY should shift sitting hips vertically");
 
 		VrmSkeletonInstance swimInst = new VrmSkeletonInstance(model);
 		VrmPoseState swimPose = new VrmPoseState();
@@ -639,5 +645,147 @@ class VrmAnimationAndPhysicsTest {
 				"Left hand behind back should stay centered behind spine, got " + backLeftHand);
 		assertTrue(backRightElbow.x > 0.08f && backLeftElbow.x < -0.08f,
 				"Both elbows behind back should stay outward, rightEl=" + backRightElbow + ", leftEl=" + backLeftElbow);
+	}
+
+	@Test
+	void proneCrawlStaysStillWhenStationaryAndAlternatesWhenMoving() {
+		VrmModelData model = createTestSkeleton(VrmVersion.VRM_0_X);
+		VrmSkeletonInstance inst = new VrmSkeletonInstance(model);
+
+		// Stationary prone on land (isInWater == false, walkSpeed == 0): must NOT doggy-paddle with ageInTicks
+		VrmPoseState pose = new VrmPoseState();
+		pose.swimAmount = 1.0f;
+		pose.isInWater = false;
+		pose.walkSpeed = 0.0f;
+		pose.deltaSeconds = 1f / 30f;
+		for (int i = 0; i < 25; i++) {
+			pose.ageInTicks += 1f;
+			VrmPoseSolver.solve(inst, pose, false);
+		}
+		Vector3f handAtT1 = new Vector3f();
+		Vector3f kneeAtT1 = new Vector3f();
+		inst.worldMatrices[7].getTranslation(handAtT1);
+		inst.worldMatrices[9].getTranslation(kneeAtT1);
+
+		for (int i = 0; i < 20; i++) {
+			pose.ageInTicks += 1f;
+			VrmPoseSolver.solve(inst, pose, false);
+		}
+		Vector3f handAtT2 = new Vector3f();
+		Vector3f kneeAtT2 = new Vector3f();
+		inst.worldMatrices[7].getTranslation(handAtT2);
+		inst.worldMatrices[9].getTranslation(kneeAtT2);
+
+		assertTrue(handAtT1.distance(handAtT2) < 0.03f,
+				"Stationary prone arm should stay steady (not doggy-paddle), drift=" + handAtT1.distance(handAtT2));
+		assertTrue(kneeAtT1.distance(kneeAtT2) < 0.02f,
+				"Stationary prone leg should stay steady (not frog-kick), drift=" + kneeAtT1.distance(kneeAtT2));
+
+		// Moving while prone: arms and legs should actively crawl with walkPosition
+		pose.walkSpeed = 1.0f;
+		pose.walkPosition = 1.2f;
+		for (int i = 0; i < 20; i++) {
+			VrmPoseSolver.solve(inst, pose, false);
+		}
+		Vector3f crawlHandA = new Vector3f();
+		inst.worldMatrices[7].getTranslation(crawlHandA);
+		pose.walkPosition += 3.3f;
+		VrmPoseSolver.solve(inst, pose, false);
+		Vector3f crawlHandB = new Vector3f();
+		inst.worldMatrices[7].getTranslation(crawlHandB);
+		assertTrue(crawlHandA.distance(crawlHandB) > 0.05f,
+				"Moving prone should animate alternating crawl arms, dist=" + crawlHandA.distance(crawlHandB));
+	}
+
+	@Test
+	void taczGunPoseRaisesBothArmsAndAimsForwardOnAds() {
+		VrmModelData model = createTestSkeleton(VrmVersion.VRM_0_X);
+		VrmSkeletonInstance inst = new VrmSkeletonInstance(model);
+
+		// Hip-fire TaCZ rifle hold: left support arm should raise forward (-Z in VRM 0.x)
+		VrmPoseState hipPose = new VrmPoseState();
+		hipPose.holdingGun = true;
+		hipPose.rightArmPose = VrmPoseState.ArmPose.GUN_HOLD;
+		hipPose.gunAimProgress = 0.0f;
+		VrmPoseSolver.solve(inst, hipPose, false);
+		Vector3f shoulderPos = new Vector3f();
+		Vector3f leftHandHip = new Vector3f();
+		inst.worldMatrices[3].getTranslation(shoulderPos);
+		inst.worldMatrices[7].getTranslation(leftHandHip);
+		assertTrue(leftHandHip.z < shoulderPos.z - 0.15f,
+				"TaCZ hip-fire should raise support hand forward (-Z), handZ=" + leftHandHip.z + ", shoulderZ=" + shoulderPos.z);
+
+		// ADS aiming straight ahead: hand should rise higher toward eye/shoulder level
+		VrmPoseState adsPose = new VrmPoseState();
+		adsPose.holdingGun = true;
+		adsPose.rightArmPose = VrmPoseState.ArmPose.GUN_HOLD;
+		adsPose.gunAimProgress = 1.0f;
+		VrmPoseSolver.solve(inst, adsPose, false);
+		Vector3f leftHandAds = new Vector3f();
+		inst.worldMatrices[7].getTranslation(leftHandAds);
+		assertTrue(leftHandAds.y > leftHandHip.y + 0.03f,
+				"TaCZ ADS should raise gun higher than hip-fire, adsY=" + leftHandAds.y + ", hipY=" + leftHandHip.y);
+	}
+
+	@Test
+	void frontHairLockAndBodyCollisionWorkInForge() {
+		VrmModelData model = createTestSkeleton(VrmVersion.VRM_0_X);
+		int bangsRootIdx = model.nodes.size();
+		VrmNodeData bangsRoot = new VrmNodeData(bangsRootIdx, "HairJoint-a01");
+		bangsRoot.parentIndex = 2;
+		bangsRoot.restTranslation.set(0.02f, 0.10f, -0.08f);
+		int bangsTipIdx = bangsRootIdx + 1;
+		bangsRoot.children.add(bangsTipIdx);
+		bangsRoot.computeRestLocalMatrix();
+
+		VrmNodeData bangsTip = new VrmNodeData(bangsTipIdx, "HairJoint-a02");
+		bangsTip.parentIndex = bangsRootIdx;
+		bangsTip.restTranslation.set(0f, -0.10f, -0.01f);
+		bangsTip.computeRestLocalMatrix();
+
+		int backRootIdx = bangsTipIdx + 1;
+		VrmNodeData backRoot = new VrmNodeData(backRootIdx, "BackHair_01");
+		backRoot.parentIndex = 2;
+		backRoot.restTranslation.set(0f, -0.05f, 0.14f);
+		int backTipIdx = backRootIdx + 1;
+		backRoot.children.add(backTipIdx);
+		backRoot.computeRestLocalMatrix();
+
+		VrmNodeData backTip = new VrmNodeData(backTipIdx, "BackHair_02");
+		backTip.parentIndex = backRootIdx;
+		backTip.restTranslation.set(0f, -0.35f, 0f);
+		backTip.computeRestLocalMatrix();
+
+		model.nodes.get(2).children.add(bangsRootIdx);
+		model.nodes.get(2).children.add(backRootIdx);
+		model.nodes.add(bangsRoot);
+		model.nodes.add(bangsTip);
+		model.nodes.add(backRoot);
+		model.nodes.add(backTip);
+		model.topologicalNodeOrder.add(bangsRootIdx);
+		model.topologicalNodeOrder.add(bangsTipIdx);
+		model.topologicalNodeOrder.add(backRootIdx);
+		model.topologicalNodeOrder.add(backTipIdx);
+
+		VrmSpringBoneData.SpringChain bangsChain = new VrmSpringBoneData.SpringChain("HairGroup_0", -1);
+		bangsChain.joints.add(new VrmSpringBoneData.Joint(bangsRootIdx, 0.01f, 0.5f, 0.3f, new Vector3f(0f, -1f, 0f), 0.5f));
+		model.springBoneData.chains.add(bangsChain);
+
+		VrmSpringBoneData.SpringChain backChain = new VrmSpringBoneData.SpringChain("BackHair", -1);
+		backChain.joints.add(new VrmSpringBoneData.Joint(backRootIdx, 0.02f, 0.2f, 0.1f, new Vector3f(0f, -1f, 0f), 0.2f));
+		model.springBoneData.chains.add(backChain);
+
+		VrmSkeletonInstance inst = new VrmSkeletonInstance(model);
+		assertTrue(inst.springState.chainFrontHair.get(0));
+		assertTrue(inst.springState.chainIsHair.get(1));
+
+		VrmPoseState pose = new VrmPoseState();
+		pose.deltaSeconds = 1f / 30f;
+		for (int f = 0; f < 10; f++) {
+			pose.worldZ -= 0.4;
+			VrmPoseSolver.solve(inst, pose, true);
+		}
+		assertEquals(0f, inst.localRotations[bangsRootIdx].angle(), 1e-4f);
+		assertTrue(inst.springState.chainJoints.get(1).get(0).currentTail.z > 0.08f);
 	}
 }
