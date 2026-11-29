@@ -29,6 +29,9 @@ dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	implementation "com.vrmcraft:vrmcraft-core:1.0.0"
+	include "com.vrmcraft:vrmcraft-core:1.0.0"
+	include "org.jetbrains.kotlin:kotlin-stdlib:2.2.20"
 
 	testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
 	testRuntimeOnly "org.junit.platform:junit-platform-launcher"

@@ -13,3 +13,4 @@ plugins {
 }
 
 rootProject.name = 'vrmcraft-forge-1.20.1'
+includeBuild('../core')

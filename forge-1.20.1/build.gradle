@@ -122,6 +122,12 @@ repositories {
     // }
 }
 
+jarJar.enable()
+
+configurations {
+    embedCore
+}
+
 dependencies {
     // Specify the version of Minecraft to use.
     // Any artifact can be supplied so long as it has a "userdev" classifier artifact and is a compatible patcher artifact.
@@ -129,6 +135,13 @@ dependencies {
     // If the group id is "net.minecraft" and the artifact id is one of ["client", "server", "joined"],
     // then special handling is done to allow a setup of a vanilla dependency without the use of an external repository.
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    implementation 'com.vrmcraft:vrmcraft-core:1.0.0'
+    embedCore('com.vrmcraft:vrmcraft-core:1.0.0') { transitive = false }
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.2.20'
+    jarJar(group: 'org.jetbrains.kotlin', name: 'kotlin-stdlib', version: '[2.0.0,3.0.0)') {
+        jarJar.pin(it, '2.2.20')
+    }
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -159,6 +172,9 @@ tasks.named('processResources', ProcessResources).configure {
 
 // Example for how to get properties into the manifest for reading at runtime.
 tasks.named('jar', Jar).configure {
+    archiveClassifier = 'slim'
+    from({ project.configurations.embedCore.collect { zipTree(it) } })
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     manifest {
         attributes([
                 'Specification-Title'     : mod_id,
@@ -173,6 +189,17 @@ tasks.named('jar', Jar).configure {
 
     // This is the preferred method to reobfuscate your jar file
     finalizedBy 'reobfJar'
+}
+
+tasks.named('jarJar').configure {
+    archiveClassifier = ''
+    from({ project.configurations.embedCore.collect { zipTree(it) } })
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    finalizedBy 'reobfJarJar'
+}
+
+tasks.named('assemble').configure {
+    dependsOn tasks.named('jarJar')
 }
 
 // However if you are in a multi-project build, dev time needs unobfed jar files, so you can delay the obfuscation until publishing by doing:
